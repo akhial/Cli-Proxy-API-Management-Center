@@ -228,6 +228,11 @@ describe('account row cells', () => {
       ['gemini-models:gemini-weekly', 'Weekly'],
     ]);
     expect(sectionColumns([live, shared])).toHaveLength(2);
+    // Two live weekly buckets: which one the backend recorded is unknown, so keep its own column.
+    const twoWeekly = [...live, { ...live[1], id: 'gemini-models:gemini-pro-weekly' }];
+    expect(historyWindowCells(account, NOW, t, twoWeekly).cells[1].id).toBe(
+      'gemini-models:seven_day'
+    );
   });
 
   test('leave out recorded windows the credential no longer reports', () => {

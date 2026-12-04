@@ -1172,7 +1172,7 @@ export function MainLayout() {
         />
 
         <aside
-          className={`sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}
+          className={`sidebar ${sidebarOpen ? 'open' : ''} ${showSidebarLabels ? '' : 'collapsed'}`}
         >
           <div className="sidebar-header">
             <div className="sidebar-brand" title={fullBrandName}>

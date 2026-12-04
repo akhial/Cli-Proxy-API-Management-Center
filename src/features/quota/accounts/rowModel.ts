@@ -225,10 +225,13 @@ export function historyWindowCells(
     if (account.provider === 'antigravity' && periodMs) {
       // Antigravity's weekly reset is found by its window length, as on a live read.
       cell.periodHours = periodMs / HOUR_MS;
-      const live = liveCells.find(
+      // Only an unambiguous match: the backend keeps the most used of several buckets.
+      const matches = liveCells.filter(
         (candidate) => isGeminiGroup(candidate.id) && candidate.periodHours === cell.periodHours
       );
-      if (live) Object.assign(cell, { id: live.id, label: live.label });
+      if (matches.length > 0 && matches.every((match) => match.id === matches[0].id)) {
+        Object.assign(cell, { id: matches[0].id, label: matches[0].label });
+      }
     }
     cells.push(cell);
   });
