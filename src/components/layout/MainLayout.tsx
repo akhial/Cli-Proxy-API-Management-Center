@@ -372,6 +372,16 @@ export function MainLayout() {
   const isPluginResourcePage = location.pathname.startsWith('/plugin-pages');
   const showSidebarLabels = !sidebarCollapsed || sidebarOpen;
 
+  // The mobile drawer does not exist on desktop; left open, it would keep the rail expanded.
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 769px)');
+    const closeDrawer = () => {
+      if (desktop.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener('change', closeDrawer);
+    return () => desktop.removeEventListener('change', closeDrawer);
+  }, []);
+
   // Keep floating header height available to sticky mobile elements and overlays.
   useLayoutEffect(() => {
     const updateHeaderHeight = () => {
