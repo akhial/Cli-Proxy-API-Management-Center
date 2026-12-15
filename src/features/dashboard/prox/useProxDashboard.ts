@@ -10,6 +10,7 @@ import {
   MAX_HISTORY_LOOKBACK_DAYS,
   carryForwardMissingAccounts,
   mergeQuotaHistoryWithSnapshots,
+  retainLatestAccounts,
 } from '@/features/quota/forecast/manualQuotaCache';
 import { hasUnrecordedForecastAccount } from '@/features/quota/forecast/pools';
 import { useInterval } from '@/hooks/useInterval';
@@ -85,7 +86,12 @@ export function useProxDashboard() {
         return;
       }
       const carried = carriedHistoryRef.current;
-      setHistory(carried && recent.enabled ? carryForwardMissingAccounts(recent, carried) : recent);
+      const merged =
+        carried && recent.enabled ? carryForwardMissingAccounts(recent, carried) : recent;
+      if (recent.enabled) {
+        carriedHistoryRef.current = retainLatestAccounts(carried, recent);
+      }
+      setHistory(merged);
     } catch {
       if (
         requestId !== historyRequestRef.current ||
@@ -140,7 +146,7 @@ export function useProxDashboard() {
         ) {
           return;
         }
-        carriedHistoryRef.current = older;
+        carriedHistoryRef.current = retainLatestAccounts(older, carriedHistoryRef.current ?? older);
         setHistory((previous) => {
           if (!previous?.enabled) return previous;
           return carryForwardMissingAccounts(previous, older);

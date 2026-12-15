@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { quotaHistoryApi, type QuotaHistory } from '@/services/api/quotaHistory';
 import { useQuotaStore } from '@/stores';
-import { carryForwardMissingAccounts } from './manualQuotaCache';
+import { carryForwardMissingAccounts, retainLatestAccounts } from './manualQuotaCache';
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 
@@ -67,6 +67,9 @@ export function useQuotaHistory(
       const carried = carriedHistoryRef.current;
       const history =
         carried && recent.enabled ? carryForwardMissingAccounts(recent, carried) : recent;
+      if (recent.enabled) {
+        carriedHistoryRef.current = retainLatestAccounts(carried, recent);
+      }
       setState({ history, loading: false, error: '', unsupported: false });
     } catch (error: unknown) {
       if (!isCurrent()) return;
@@ -118,7 +121,7 @@ export function useQuotaHistory(
       .get(backfillFromMs, fromMs)
       .then((older) => {
         if (!isCurrent() || !older.enabled) return;
-        carriedHistoryRef.current = older;
+        carriedHistoryRef.current = retainLatestAccounts(older, carriedHistoryRef.current ?? older);
         setState((previous) => {
           if (!previous.history?.enabled) return previous;
           const merged = carryForwardMissingAccounts(previous.history, older);

@@ -6,6 +6,7 @@
 import type { AuthFileItem } from '@/types';
 import type { QuotaHistory, QuotaHistoryAccount } from '@/services/api/quotaHistory';
 import { normalizeAuthIndex } from '@/utils/authIndex';
+import { parseTimestampMs } from '@/utils/timestamp';
 import { maskEmails } from '../emailMask';
 import type { QuotaFileEntry } from '../logic';
 import type { ForecastAccountInput, PoolForecast } from './model';
@@ -209,7 +210,12 @@ export function buildForecastPools(
               candidate.droppedAt === null
           ),
         sessionShare: account.routing?.sessionShare ?? null,
-        subscriptionEndsAt: account.routing?.subscriptionEndsAt ?? null,
+        subscriptionEndsAt: (() => {
+          if (account.routing?.subscriptionEndsAt != null)
+            return account.routing.subscriptionEndsAt;
+          const fromFile = parseTimestampMs(file['subscription_ends_at']);
+          return Number.isFinite(fromFile) && fromFile > 0 ? fromFile : null;
+        })(),
       });
     });
 

@@ -123,9 +123,16 @@ export function AccountsTable(props: AccountsTableProps) {
       groups.set(entry.type, group);
     });
     return Array.from(groups.entries()).map(([type, group]) => {
-      const liveByEntry = group.map((entry) =>
-        settleLiveCells(liveWindowCells(entry.type, quotaFor(entry), t), now)
-      );
+      const liveByEntry = group.map((entry) => {
+        const quota = quotaFor(entry);
+        const rawOffset =
+          entry.type === 'antigravity'
+            ? (quota as { serverTimeOffsetMs?: number | null } | undefined)?.serverTimeOffsetMs
+            : null;
+        const settleNow =
+          typeof rawOffset === 'number' && Number.isFinite(rawOffset) ? now + rawOffset : now;
+        return settleLiveCells(liveWindowCells(entry.type, quota, t), settleNow);
+      });
       const sectionLive = liveByEntry.flat();
       const rows = group.map((entry, index) => {
         const quota = quotaFor(entry);

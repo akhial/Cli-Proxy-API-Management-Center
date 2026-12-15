@@ -178,6 +178,68 @@ export function carryForwardMissingAccounts(
   return changed ? { ...recent, accounts } : recent;
 }
 
+/**
+ * Merges the latest point per window from `recent` into a compact carried cache
+ * (`carried`), so when an active account goes idle and eventually ages out of a
+ * rolling lookback (e.g. the Dashboard's 2-hour window), its newest observed
+ * sample is preserved rather than disappearing or reverting to an older backfill.
+ */
+export function retainLatestAccounts(
+  carried: QuotaHistory | null,
+  recent: QuotaHistory
+): QuotaHistory {
+  if (!recent.enabled) return carried ?? recent;
+  const base: QuotaHistory = carried
+    ? {
+        ...recent,
+        accounts: carried.accounts.map((account) => ({
+          ...account,
+          windows: account.windows.map((window) => ({ ...window, points: [...window.points] })),
+        })),
+      }
+    : { ...recent, accounts: [] };
+
+  for (const incoming of recent.accounts) {
+    const compact = compactAccountLatest(incoming);
+    if (compact.windows.length === 0) continue;
+    const existingIndex = base.accounts.findIndex((candidate) =>
+      matchesAccountIdentity(candidate, compact)
+    );
+    if (existingIndex === -1) {
+      base.accounts.push(compact);
+      continue;
+    }
+    const existing = base.accounts[existingIndex];
+    const nextWindows = existing.windows.map((window) => ({
+      ...window,
+      points: [...window.points],
+    }));
+    for (const incomingWindow of compact.windows) {
+      const incomingPoint = incomingWindow.points[incomingWindow.points.length - 1];
+      const existingWindow = nextWindows.find((window) => window.id === incomingWindow.id);
+      if (!existingWindow) {
+        nextWindows.push(incomingWindow);
+        continue;
+      }
+      const existingPoint = existingWindow.points[existingWindow.points.length - 1];
+      if (!existingPoint || incomingPoint.t >= existingPoint.t) {
+        existingWindow.points = [incomingPoint];
+        existingWindow.periodSeconds = incomingWindow.periodSeconds ?? existingWindow.periodSeconds;
+        existingWindow.droppedAt = null;
+      }
+    }
+    base.accounts[existingIndex] = {
+      ...existing,
+      ...compact,
+      plan: compact.plan || existing.plan,
+      routing: compact.routing ?? existing.routing,
+      resetGrants: compact.resetGrants ?? existing.resetGrants,
+      windows: nextWindows,
+    };
+  }
+  return base;
+}
+
 const isGeminiBucket = (group: AntigravityQuotaGroup, bucket: AntigravityQuotaBucket): boolean =>
   /^gemini/i.test(group.id) ||
   group.label.trim().toLowerCase() === 'gemini models' ||

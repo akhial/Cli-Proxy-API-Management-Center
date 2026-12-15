@@ -11,6 +11,7 @@ import {
   omitManualQuotaSnapshots,
   pruneManualQuotaSnapshots,
   readManualQuotaSnapshots,
+  retainLatestAccounts,
   writeManualQuotaSnapshots,
   type ManualQuotaSnapshot,
 } from '@/features/quota/forecast/manualQuotaCache';
@@ -168,6 +169,58 @@ describe('history lookback and idle-account backfill', () => {
     });
     expect(forecast.capacity).toBe(200);
     expect(forecast.remaining).toBeCloseTo(119);
+  });
+
+  test('retains newer samples when an active account later ages out of a rolling lookback', () => {
+    const olderBackfill = makeHistory([
+      makeAccount('ag-a.json', 'antigravity', [
+        { t: NOW - 5 * D, used: 100, resetAt: NOW - 2 * D },
+      ]),
+    ]);
+    const recentWhileActive = makeHistory([
+      makeAccount('ag-a.json', 'antigravity', [
+        { t: NOW - 3 * H, used: 40, resetAt: NOW + 120 * H },
+      ]),
+    ]);
+    const carried = retainLatestAccounts(olderBackfill, recentWhileActive);
+    // Later, ag-a goes idle and drops out of the 2-hour rolling fetch.
+    const emptyRecent = makeHistory([]);
+    const merged = carryForwardMissingAccounts(emptyRecent, carried);
+    expect(merged.accounts).toHaveLength(1);
+    expect(merged.accounts[0].windows[0].points).toEqual([
+      { t: NOW - 3 * H, used: 40, resetAt: NOW + 120 * H },
+    ]);
+  });
+
+  test('carries file subscription_ends_at into manually populated forecast accounts', () => {
+    const endsAt = NOW + 12 * H;
+    const manualCodex: ManualQuotaSnapshot = {
+      provider: 'codex',
+      fileName: 'codex-cancelled.json',
+      authId: 'codex-cancelled.json',
+      authIndex: '',
+      plan: 'pro',
+      windows: [
+        {
+          id: 'seven_day',
+          periodSeconds: 604800,
+          point: { t: NOW, used: 20, resetAt: NOW + 100 * H },
+        },
+      ],
+    };
+    const merged = mergeQuotaHistoryWithSnapshots(
+      makeHistory([]),
+      { [manualSnapshotKey('codex', 'codex-cancelled.json')]: manualCodex },
+      NOW
+    );
+    const entries = [
+      makeEntry('codex-cancelled.json', 'codex', {
+        subscription_ends_at: new Date(endsAt).toISOString(),
+      }),
+    ];
+    const pools = buildForecastPools(merged, entries, { planWeights: {}, showEmails: false });
+    const codexPool = pools.find((pool) => pool.provider === 'codex')!;
+    expect(codexPool.accounts[0].subscriptionEndsAt).toBe(endsAt);
   });
 });
 
