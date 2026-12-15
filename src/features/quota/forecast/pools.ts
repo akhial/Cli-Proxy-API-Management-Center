@@ -6,6 +6,7 @@
 import type { AuthFileItem } from '@/types';
 import type { QuotaHistory, QuotaHistoryAccount } from '@/services/api/quotaHistory';
 import { normalizeAuthIndex } from '@/utils/authIndex';
+import { parseTimestampMs } from '@/utils/timestamp';
 import { maskEmails } from '../emailMask';
 import type { QuotaFileEntry } from '../logic';
 import type { ForecastAccountInput, PoolForecast } from './model';
@@ -122,6 +123,21 @@ export const accountDisplayName = (
   return showEmails ? name : maskEmails(name, email);
 };
 
+/** Whether any enabled forecast credential lacks recorded weekly samples in `history`. */
+export const hasUnrecordedForecastAccount = (
+  history: QuotaHistory,
+  files: readonly { provider: string; file: AuthFileItem }[]
+): boolean =>
+  files.some(({ provider, file }) => {
+    if (file.disabled) return false;
+    if (!(FORECAST_PROVIDERS as readonly string[]).includes(provider)) return false;
+    const account = history.accounts.find(
+      (candidate) => candidate.provider === provider && matchesFile(candidate, file)
+    );
+    const window = account?.windows.find((candidate) => candidate.id === FORECAST_WINDOW_ID);
+    return !account || !window || window.points.length === 0;
+  });
+
 /** `entries` are the page's classified quota files (disabled ones already removed). */
 export function buildForecastPools(
   history: QuotaHistory | null,
@@ -194,7 +210,12 @@ export function buildForecastPools(
               candidate.droppedAt === null
           ),
         sessionShare: account.routing?.sessionShare ?? null,
-        subscriptionEndsAt: account.routing?.subscriptionEndsAt ?? null,
+        subscriptionEndsAt: (() => {
+          if (account.routing?.subscriptionEndsAt != null)
+            return account.routing.subscriptionEndsAt;
+          const fromFile = parseTimestampMs(file['subscription_ends_at']);
+          return Number.isFinite(fromFile) && fromFile > 0 ? fromFile : null;
+        })(),
       });
     });
 
