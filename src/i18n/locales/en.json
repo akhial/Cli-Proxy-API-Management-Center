@@ -1774,7 +1774,7 @@
     "accounts": "Accounts",
     "show_breakdown": "Show each account's share",
     "capacity_weights": "Capacity weights",
-    "capacity_weights_hint": "How much quota one account on a plan holds. Defaults follow each plan's weekly quota, with the largest plan at 1.",
+    "capacity_weights_hint": "Weights reflect weekly quota per account. The largest active plan defaults to 1, except for Codex Pro 500, which counts as 2.5 times Pro 200.",
     "no_accounts": "No accounts with recorded quota yet.",
     "accounts_count_one": "{{count}} account",
     "accounts_count_other": "{{count}} accounts",

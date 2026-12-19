@@ -1774,7 +1774,7 @@
     "accounts": "Hesaplar",
     "show_breakdown": "Her hesabın payını göster",
     "capacity_weights": "Kapasite ağırlıkları",
-    "capacity_weights_hint": "Bir plandaki tek bir hesabın taşıdığı kota. Varsayılanlar her planın haftalık kotasını izler; en büyük plan 1 sayılır.",
+    "capacity_weights_hint": "Ağırlıklar hesap başına haftalık kotayı yansıtır. En yüksek kotalı etkin planın varsayılan ağırlığı 1’dir. Codex Pro 500 ise Pro 200’ün 2,5 katı sayılır.",
     "no_accounts": "Henüz kotası kaydedilmiş hesap yok.",
     "accounts_count_one": "{{count}} hesap",
     "accounts_count_other": "{{count}} hesap",
