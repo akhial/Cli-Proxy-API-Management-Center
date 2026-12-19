@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { containsEmail, maskEmail, maskEmails } from '@/features/quota/emailMask';
-import { buildForecastPools } from '@/features/quota/forecast/pools';
+import { buildPoolForecast } from '@/features/quota/forecast/model';
+import { buildForecastPools, defaultPlanWeights } from '@/features/quota/forecast/pools';
 import { burnWindowDays, sanitizeForecastPrefs } from '@/features/quota/forecast/prefs';
 import type { QuotaFileEntry } from '@/features/quota/logic';
 import type { QuotaHistory, QuotaHistoryAccount } from '@/services/api/quotaHistory';
@@ -150,19 +151,13 @@ describe('forecast pools', () => {
     expect(pool.plans.map((plan) => plan.plan).sort()).toEqual(['max20', 'max5']);
   });
 
-  test('weigh Codex plans by weekly quota and scale history across Pro 200 to Pro 500 upgrades', () => {
+  test('keep Codex Pro 200 at 100% in a mixed pool with Pro 500', () => {
     const codexEntries = ['pro500', 'pro200', 'pro100', 'plus'].map((name) =>
       entry(`codex-${name}.json`, 'codex')
     );
     const [, pool] = buildForecastPools(
       history([
-        account('codex-pro500.json', 'codex', {
-          plan: 'promax',
-          plans: [
-            { t: 1, plan: 'pro' },
-            { t: 5, plan: 'promax' },
-          ],
-        }),
+        account('codex-pro500.json', 'codex', { plan: 'promax' }),
         account('codex-pro200.json', 'codex', { plan: 'pro' }),
         account('codex-pro100.json', 'codex', { plan: 'prolite' }),
         account('codex-plus.json', 'codex', { plan: 'plus' }),
@@ -172,13 +167,67 @@ describe('forecast pools', () => {
     );
     const weights = Object.fromEntries(pool.accounts.map((input) => [input.key, input.weight]));
     expect(weights).toEqual({
-      'codex-pro500.json': 1,
-      'codex-pro200.json': 0.4,
-      'codex-pro100.json': 0.2,
-      'codex-plus.json': 0.04,
+      'codex-pro500.json': 2.5,
+      'codex-pro200.json': 1,
+      'codex-pro100.json': 0.5,
+      'codex-plus.json': 0.1,
     });
-    const upgraded = pool.accounts.find((input) => input.key === 'codex-pro500.json');
-    expect(upgraded?.earlierWeights).toEqual([{ until: 5, weight: 0.4 }]);
+  });
+
+  test('scale a single Codex Pro 500 upgrade, burn and refill in Pro 200 units', () => {
+    const hour = 60 * 60 * 1000;
+    const now = Date.UTC(2026, 11, 19, 22);
+    const upgrade = now - 14 * hour;
+    const resetAt = upgrade + 7 * 24 * hour;
+    const file = 'codex.json';
+    const upgraded = account(file, 'codex', {
+      plan: 'promax',
+      plans: [
+        { t: now - 48 * hour, plan: 'pro' },
+        { t: upgrade, plan: 'promax' },
+      ],
+      windows: [
+        {
+          id: 'seven_day',
+          periodSeconds: 604800,
+          droppedAt: null,
+          points: [
+            { t: now - 48 * hour, used: 70, resetAt: null },
+            { t: now - 36 * hour, used: 100, resetAt: null },
+            { t: upgrade, used: 0, resetAt },
+            { t: now - hour, used: 35.7, resetAt },
+            { t: now, used: 48, resetAt },
+          ],
+        },
+      ],
+    });
+    const [, pool] = buildForecastPools(history([upgraded]), [entry(file, 'codex')], {
+      planWeights: {},
+      showEmails: false,
+    });
+    const forecast = buildPoolForecast(pool.accounts, {
+      now,
+      from: now - 48 * hour,
+      to: resetAt + hour,
+      horizon: resetAt + hour,
+      burnWindowHours: 1,
+      futureUsage: 'same',
+    });
+    expect(forecast.recorded[0].v).toBe(30);
+    expect(forecast.recordedResets).toEqual([{ t: upgrade, amount: 250 }]);
+    expect(forecast.capacity).toBe(250);
+    expect(forecast.remaining).toBe(130);
+    expect(forecast.burnRate).toBeCloseTo(30.75);
+    expect(forecast.nextReset).toMatchObject({ t: resetAt, amount: 250 });
+    expect(forecast.accounts[0].remaining).toBe(52);
+    expect(forecast.accounts[0].burnRate).toBeCloseTo(12.3);
+  });
+
+  test('keep smaller Codex pools relative to their largest active plan', () => {
+    expect(defaultPlanWeights('codex', ['plus']).get('plus')).toBe(1);
+    const weights = defaultPlanWeights('codex', ['plus', 'prolite'], ['promax']);
+    expect(weights.get('prolite')).toBe(1);
+    expect(weights.get('plus')).toBe(0.2);
   });
 
   test('chart the recorded Antigravity Gemini pool after Claude and Codex', () => {

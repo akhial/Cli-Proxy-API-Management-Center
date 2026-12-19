@@ -1719,7 +1719,7 @@
     "accounts": "Tài khoản",
     "show_breakdown": "Hiện phần của từng tài khoản",
     "capacity_weights": "Trọng số dung lượng",
-    "capacity_weights_hint": "Hạn mức của một tài khoản thuộc gói này. Mặc định theo hạn mức tuần của từng gói, gói lớn nhất bằng 1.",
+    "capacity_weights_hint": "Trọng số phản ánh hạn mức hằng tuần của mỗi tài khoản. Gói đang dùng có hạn mức cao nhất mặc định có trọng số 1, riêng Codex Pro 500 có trọng số gấp 2,5 lần Pro 200.",
     "no_accounts": "Chưa có tài khoản nào được ghi nhận hạn mức.",
     "accounts_count_one": "{{count}} tài khoản",
     "accounts_count_other": "{{count}} tài khoản",

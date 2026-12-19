@@ -34,8 +34,6 @@ export type PoolPlan = {
  * Weekly quota of one account, in baseline ($20-tier) weeks, per recorded plan:
  * - Claude: Pro 1, Max (5x) 5, Ultra (20x) 10.
  * - Codex: Plus/Team 1, Pro 100 (prolite) 5, Pro 200 (pro) 10, Pro 500 (promax) 25.
- * The pool's largest active plan counts as 1, so a pool of four Ultra accounts
- * and one Pro holds 410%, and a Pro 500 + Pro 200 Codex pool holds 140%.
  */
 export const PLAN_WEEKLY_UNITS: Partial<Record<string, Record<string, number>>> = {
   claude: { pro: 1, max5: 5, max20: 10 },
@@ -53,10 +51,9 @@ export const PLAN_WEEKLY_UNITS: Partial<Record<string, Record<string, number>>> 
 };
 
 /**
- * Default capacity weight of each plan in a pool, relative to the largest
- * plan with known units. Plans without known units count as 1. `pastPlans`
- * (plans accounts had before a change) get weights on the same scale without
- * moving the reference.
+ * The largest known active plan counts as 1, up to Pro 200 for Codex. This keeps
+ * Pro 500 at 250% even on its own, while a Plus-only pool still starts at 100%.
+ * Past plans use the same scale without moving it. Unknown plans count as 1.
  */
 export const defaultPlanWeights = (
   provider: string,
@@ -65,7 +62,8 @@ export const defaultPlanWeights = (
 ): Map<string, number> => {
   const units = PLAN_WEEKLY_UNITS[provider] ?? {};
   const known = plans.map((plan) => units[plan]).filter((value) => value !== undefined);
-  const reference = known.length > 0 ? Math.max(...known) : 1;
+  const largest = known.length > 0 ? Math.max(...known) : 1;
+  const reference = provider === 'codex' ? Math.min(largest, units.pro) : largest;
   return new Map(
     [...pastPlans, ...plans].map((plan) => [plan, units[plan] ? units[plan] / reference : 1])
   );

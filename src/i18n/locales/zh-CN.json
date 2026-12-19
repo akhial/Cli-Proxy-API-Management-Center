@@ -2691,7 +2691,7 @@
     "accounts": "账号",
     "show_breakdown": "显示各账号占比",
     "capacity_weights": "容量权重",
-    "capacity_weights_hint": "该套餐单个账号的额度。默认值按各套餐的每周额度计算，最大的套餐为 1。",
+    "capacity_weights_hint": "权重反映单个账号的每周额度。当前额度最大的套餐默认权重为 1，Codex Pro 500 除外，其权重为 Pro 200 的 2.5 倍。",
     "no_accounts": "还没有记录到额度的账号。",
     "accounts_count": "{{count}} 个账号",
     "unrecorded_count": "{{count}} 个尚未记录",
