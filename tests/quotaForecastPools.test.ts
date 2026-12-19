@@ -150,6 +150,37 @@ describe('forecast pools', () => {
     expect(pool.plans.map((plan) => plan.plan).sort()).toEqual(['max20', 'max5']);
   });
 
+  test('weigh Codex plans by weekly quota and scale history across Pro 200 to Pro 500 upgrades', () => {
+    const codexEntries = ['pro500', 'pro200', 'pro100', 'plus'].map((name) =>
+      entry(`codex-${name}.json`, 'codex')
+    );
+    const [, pool] = buildForecastPools(
+      history([
+        account('codex-pro500.json', 'codex', {
+          plan: 'promax',
+          plans: [
+            { t: 1, plan: 'pro' },
+            { t: 5, plan: 'promax' },
+          ],
+        }),
+        account('codex-pro200.json', 'codex', { plan: 'pro' }),
+        account('codex-pro100.json', 'codex', { plan: 'prolite' }),
+        account('codex-plus.json', 'codex', { plan: 'plus' }),
+      ]),
+      codexEntries,
+      { planWeights: {}, showEmails: false }
+    );
+    const weights = Object.fromEntries(pool.accounts.map((input) => [input.key, input.weight]));
+    expect(weights).toEqual({
+      'codex-pro500.json': 1,
+      'codex-pro200.json': 0.4,
+      'codex-pro100.json': 0.2,
+      'codex-plus.json': 0.04,
+    });
+    const upgraded = pool.accounts.find((input) => input.key === 'codex-pro500.json');
+    expect(upgraded?.earlierWeights).toEqual([{ until: 5, weight: 0.4 }]);
+  });
+
   test('chart the recorded Antigravity Gemini pool after Claude and Codex', () => {
     const pools = buildForecastPools(
       history([account('antigravity-a.json', 'antigravity', { plan: 'pro' })]),

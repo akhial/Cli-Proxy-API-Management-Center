@@ -31,12 +31,25 @@ export type PoolPlan = {
 };
 
 /**
- * Weekly quota of one account, in Pro accounts, per recorded plan: Max (5x)
- * holds five Pro weeks and Ultra (20x) ten. The pool's largest plan counts as
- * 1, so a pool of four Ultra accounts and one Pro holds 410%, not 500%.
+ * Weekly quota of one account, in baseline ($20-tier) weeks, per recorded plan:
+ * - Claude: Pro 1, Max (5x) 5, Ultra (20x) 10.
+ * - Codex: Plus/Team 1, Pro 100 (prolite) 5, Pro 200 (pro) 10, Pro 500 (promax) 25.
+ * The pool's largest active plan counts as 1, so a pool of four Ultra accounts
+ * and one Pro holds 410%, and a Pro 500 + Pro 200 Codex pool holds 140%.
  */
 export const PLAN_WEEKLY_UNITS: Partial<Record<string, Record<string, number>>> = {
   claude: { pro: 1, max5: 5, max20: 10 },
+  codex: {
+    plus: 1,
+    team: 1,
+    prolite: 5,
+    'pro-lite': 5,
+    pro_lite: 5,
+    pro: 10,
+    promax: 25,
+    'pro-max': 25,
+    pro_max: 25,
+  },
 };
 
 /**
