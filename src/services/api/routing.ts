@@ -7,6 +7,7 @@
  * every config-side change goes out as a single `PATCH /config` built against a fresh document.
  */
 
+import { cancelledSubscription } from '@/utils/subscription';
 import { apiClient } from './client';
 import { authFilesApi } from './authFiles';
 import { guardConfigConnection } from './configValue';
@@ -270,6 +271,7 @@ function credentialMember(file: AuthFileItem): RoutingMember | null {
     modelSource: { type: 'credential', name },
     unavailable: file.unavailable === true,
     cooldowns: file.cooldownSnapshot ?? null,
+    subscriptionEnded: cancelledSubscription(file, null, Date.now())?.state === 'ended',
     location: { kind: 'credential', name },
   };
 }

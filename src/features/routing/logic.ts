@@ -376,7 +376,7 @@ export function collectModelOptions(board: RoutingBoard, catalog: RoutingModelCa
     if (!options.has(key)) options.set(key, id);
   };
   for (const member of board.members) {
-    if (member.disabled) continue;
+    if (member.disabled || member.subscriptionEnded) continue;
     const models = memberModels(member, catalog);
     if (!models) continue;
     for (const model of models) {
@@ -458,6 +458,8 @@ export function resolveRoute(
       let state: RouteMemberState;
       if (member.disabled) {
         state = 'disabled';
+      } else if (member.subscriptionEnded) {
+        state = 'ended';
       } else {
         const models = model ? memberModels(member, catalog) : [];
         if (model && models === null) state = 'unknown';
@@ -479,7 +481,7 @@ export function resolveRoute(
     const total = [...units.values()].reduce((sum, value) => sum + value, 0);
     const has = (state: RouteMemberState) => members.some((member) => member.state === state);
     const candidates = members.filter(
-      (member) => member.state !== 'ineligible' && member.state !== 'disabled'
+      (member) => !['ineligible', 'disabled', 'ended'].includes(member.state)
     );
     let state: RouteTierState;
     if (!hasActive && total > 0) {

@@ -78,6 +78,8 @@ export type AccountForecast = {
 };
 
 export type PoolForecast = {
+  /** Accounts that still have quota, i.e. whose subscription has not ended. */
+  activeCount: number;
   capacity: number;
   remaining: number;
   /** Pool percent per hour over the burn window, null without enough history. */
@@ -207,6 +209,17 @@ export function buildRecordedSeries(
   }
 
   return { series: clipSeries(series, from, to), resets: resets.filter((r) => r.t >= from) };
+}
+
+/**
+ * Recorded series of an account whose subscription ended: what it had left goes at the end
+ * date, or at its last sample when the provider kept serving it, and no window resets after.
+ */
+function endedSeries(input: ForecastAccountInput, from: number, now: number): SeriesPoint[] {
+  const lastSample = input.samples[input.samples.length - 1].t;
+  const end = Math.min(now, Math.max(input.subscriptionEndsAt ?? 0, lastSample));
+  const { series } = buildRecordedSeries(input.samples, from, end);
+  return series.length === 0 ? [] : [...series, { t: end, v: 0 }, { t: now, v: 0 }];
 }
 
 /** Value of a piecewise-linear series; at a jump, `side` picks before/after. */
@@ -696,8 +709,15 @@ export function buildPoolForecast(
   const historyFrom = Math.min(from, now - burnWindowHours * HOUR_MS);
   const accounts = inputs.filter((input) => input.samples.length > 0 && input.weight > 0);
 
+  const isExpired = (input: ForecastAccountInput) =>
+    input.subscriptionEndsAt != null &&
+    input.subscriptionEndsAt > 0 &&
+    input.subscriptionEndsAt <= now;
+
   const prepared = accounts.map((input) => {
-    const { series } = buildRecordedSeries(input.samples, historyFrom, now);
+    const series = isExpired(input)
+      ? endedSeries(input, historyFrom, now)
+      : buildRecordedSeries(input.samples, historyFrom, now).series;
     // In pool percent, each stretch weighed by the plan it was recorded under.
     const pooled = weighSeries(series, input.weight, input.earlierWeights);
     const remaining = series.length > 0 ? valueAt(series, now, 'post') : 0;
@@ -709,10 +729,6 @@ export function buildPoolForecast(
     return { input, pooled, remaining, burnRate, nextReset };
   });
 
-  const isExpired = (input: ForecastAccountInput) =>
-    input.subscriptionEndsAt != null &&
-    input.subscriptionEndsAt > 0 &&
-    input.subscriptionEndsAt <= now;
   const activeAccounts = accounts.filter((input) => !isExpired(input));
   const capacity = activeAccounts.reduce((sum, input) => sum + input.weight * 100, 0);
   const remaining = prepared.reduce(
@@ -760,6 +776,7 @@ export function buildPoolForecast(
   const drainProjected = projectedVisible ? clipSeries(projection.drain, projectedFrom, to) : [];
 
   return {
+    activeCount: activeAccounts.length,
     capacity,
     remaining,
     burnRate,

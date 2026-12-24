@@ -170,7 +170,7 @@ export function PoolForecastCard(props: PoolForecastCardProps) {
             {icon && <img src={icon} alt="" className={styles.icon} />}
             <h2 className={styles.title}>{providerName}</h2>
             <span className={styles.subtle}>
-              {t('quota_forecast.accounts_count', { count: pool.accounts.length })}
+              {t('quota_forecast.accounts_count', { count: forecast.activeCount })}
               {pool.unrecordedCount > 0 &&
                 ` · ${t('quota_forecast.unrecorded_count', { count: pool.unrecordedCount })}`}
             </span>

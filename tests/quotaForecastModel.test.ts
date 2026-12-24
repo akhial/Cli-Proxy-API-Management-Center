@@ -576,6 +576,7 @@ describe('quota history routing report', () => {
             session_share: 28.2,
             drain: 3.87,
             subscription_ends_at: 1800000500000,
+            subscription_state: 'ending',
           },
         },
         { auth_id: 'b', provider: 'claude', windows: [], routing: { session_limited: false } },
@@ -589,6 +590,7 @@ describe('quota history routing report', () => {
         sessionShare: 28.2,
         drain: 3.87,
         subscriptionEndsAt: 1800000500000,
+        subscriptionState: 'ending',
       },
       {
         deadline: null,
@@ -596,6 +598,7 @@ describe('quota history routing report', () => {
         sessionShare: null,
         drain: null,
         subscriptionEndsAt: null,
+        subscriptionState: null,
       },
       null,
     ]);

@@ -96,6 +96,8 @@ export interface RoutingMember {
   /** Credentials only. */
   unavailable: boolean;
   cooldowns: AuthFileCooldownSnapshot | null;
+  /** Credentials only: a cancelled subscription that has ended, so it never serves. */
+  subscriptionEnded?: boolean;
   location: RoutingMemberLocation;
 }
 
@@ -154,7 +156,7 @@ export interface RoutingPlan {
 }
 
 export type RouteMemberState =
-  'serving' | 'excluded' | 'cooling' | 'blocked' | 'unknown' | 'ineligible' | 'disabled';
+  'serving' | 'excluded' | 'cooling' | 'blocked' | 'unknown' | 'ineligible' | 'disabled' | 'ended';
 
 export type RouteTierState = 'active' | 'standby' | 'skipped' | 'cooling' | 'unknown';
 

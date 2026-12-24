@@ -6,7 +6,7 @@
 import type { AuthFileItem } from '@/types';
 import type { QuotaHistory, QuotaHistoryAccount } from '@/services/api/quotaHistory';
 import { normalizeAuthIndex } from '@/utils/authIndex';
-import { parseTimestampMs } from '@/utils/timestamp';
+import { cancelledSubscription, SUBSCRIPTION_GRACE_MS } from '@/utils/subscription';
 import { maskEmails } from '../emailMask';
 import type { QuotaFileEntry } from '../logic';
 import type { ForecastAccountInput, PoolForecast } from './model';
@@ -141,6 +141,9 @@ export const hasUnrecordedForecastAccount = (
 ): boolean =>
   files.some(({ provider, file }) => {
     if (file.disabled) return false;
+    // Nothing is recorded, nor missing, once a subscription has ended.
+    if (cancelledSubscription(file, null, history.now ?? Date.now())?.state === 'ended')
+      return false;
     if (!(FORECAST_PROVIDERS as readonly string[]).includes(provider)) return false;
     const account = history.accounts.find(
       (candidate) => candidate.provider === provider && matchesFile(candidate, file)
@@ -173,21 +176,30 @@ export function buildForecastPools(
         (candidate) => candidate.provider === provider && matchesFile(candidate, file)
       );
       const window = account?.windows.find((candidate) => candidate.id === FORECAST_WINDOW_ID);
+      const subscription = cancelledSubscription(
+        file,
+        account?.routing,
+        history?.now ?? Date.now()
+      );
+      const ended = subscription?.state === 'ended';
       if (!account || !window || window.points.length === 0) {
-        unrecordedCount += 1;
+        if (!ended) unrecordedCount += 1;
         return [];
       }
-      return [{ file, account, window }];
+      return [{ file, account, window, subscription, ended }];
     });
     const defaults = defaultPlanWeights(
       provider,
-      recorded.map(({ account }) => account.plan),
-      recorded.flatMap(({ account }) => (account.plans ?? []).map((change) => change.plan))
+      recorded.filter(({ ended }) => !ended).map(({ account }) => account.plan),
+      recorded.flatMap(({ account, ended }) => [
+        ...(ended ? [account.plan] : []),
+        ...(account.plans ?? []).map((change) => change.plan),
+      ])
     );
     const weightOf = (plan: string) =>
       options.planWeights[planWeightKey(provider, plan)] ?? defaults.get(plan) ?? 1;
 
-    recorded.forEach(({ file, account, window }) => {
+    recorded.forEach(({ file, account, window, subscription, ended }) => {
       const key = planWeightKey(provider, account.plan);
       const defaultWeight = defaults.get(account.plan) ?? 1;
       const weight = weightOf(account.plan);
@@ -198,8 +210,11 @@ export function buildForecastPools(
         defaultWeight,
         count: 0,
       };
-      plan.count += 1;
-      plans.set(key, plan);
+      // An ended account only adds its history to the chart.
+      if (!ended) {
+        plan.count += 1;
+        plans.set(key, plan);
+      }
       inputs.push({
         key: String(file.name ?? account.authId),
         name: accountDisplayName(account, file, options.showEmails),
@@ -221,12 +236,11 @@ export function buildForecastPools(
               candidate.droppedAt === null
           ),
         sessionShare: account.routing?.sessionShare ?? null,
-        subscriptionEndsAt: (() => {
-          if (account.routing?.subscriptionEndsAt != null)
-            return account.routing.subscriptionEndsAt;
-          const fromFile = parseTimestampMs(file['subscription_ends_at']);
-          return Number.isFinite(fromFile) && fromFile > 0 ? fromFile : null;
-        })(),
+        // While the provider still serves it, the account counts until the grace period is over.
+        subscriptionEndsAt:
+          subscription === null
+            ? null
+            : subscription.endsAtMs + (subscription.state === 'grace' ? SUBSCRIPTION_GRACE_MS : 0),
       });
     });
 

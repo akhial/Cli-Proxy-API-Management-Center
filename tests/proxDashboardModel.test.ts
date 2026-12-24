@@ -129,6 +129,26 @@ describe('account rows', () => {
     expect(rows[0].statusUntil).toBe(NOW + 7 * H);
   });
 
+  test('shows an ended subscription without quota and never as priority', () => {
+    const rows = buildAccountRows(
+      [
+        file('ended', {
+          quota: claudeQuota(0.1, 0.5, NOW + 20 * H),
+          subscription_ends_at: new Date(NOW - 48 * H).toISOString(),
+          subscription_state: 'ended',
+        }),
+        file('paid', { quota: claudeQuota(0.1, 0.5, NOW + 60 * H) }),
+      ],
+      null,
+      'weekly-reset-weighted-round-robin',
+      NOW
+    );
+    expect(rows.map((row) => [row.name, row.status, row.priority, row.weekly === null])).toEqual([
+      ['paid@example.com', 'serving', true, false],
+      ['ended@example.com', 'ended', false, true],
+    ]);
+  });
+
   test('flags only the most urgent account of each provider', () => {
     const exempt = (weekReset: number) => ({
       observed_at: new Date(NOW).toISOString(),
