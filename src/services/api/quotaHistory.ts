@@ -6,6 +6,7 @@
  * Raw snake_case fields are normalized here; UI code only sees the camelCase shape.
  */
 
+import { parseSubscriptionState, type SubscriptionState } from '@/utils/subscription';
 import { isRecord } from '@/utils/helpers';
 import { apiClient } from './client';
 import { parseSavedResetGrantStatus, type AnthropicResetGrantStatus } from './claudeResetGrants';
@@ -46,6 +47,8 @@ export type QuotaHistoryRouting = {
   drain: number | null;
   /** Exclusive end instant (epoch ms) of a cancelled subscription's final billing period, when set. */
   subscriptionEndsAt: number | null;
+  /** Where that subscription stands; null when it renews or on older backends. */
+  subscriptionState?: SubscriptionState | null;
 };
 
 export type QuotaHistoryAccount = {
@@ -121,6 +124,7 @@ const normalizeRouting = (raw: unknown): QuotaHistoryRouting | null => {
     sessionShare: positiveOrNull(raw.session_share),
     drain: positiveOrNull(raw.drain),
     subscriptionEndsAt: positiveOrNull(raw.subscription_ends_at),
+    subscriptionState: parseSubscriptionState(raw.subscription_state),
   };
 };
 

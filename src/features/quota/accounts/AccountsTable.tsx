@@ -17,6 +17,7 @@ import { useNow } from '@/hooks/useNow';
 import type { QuotaHistory, QuotaHistoryAccount } from '@/services/api/quotaHistory';
 import { normalizeAuthIndex } from '@/utils/authIndex';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
+import { cancelledSubscription } from '@/utils/subscription';
 import type { QuotaFileEntry } from '../logic';
 import { formatJump, formatPoolPercent, formatUpcoming } from '../forecast/format';
 import type { PoolSummary } from '../forecast/pools';
@@ -32,6 +33,7 @@ import {
   SESSION_WINDOW_ID,
   settleLiveCells,
   weeklyResetMs,
+  withoutQuota,
   type AccountWindowCell,
 } from './rowModel';
 import styles from './AccountsTable.module.scss';
@@ -145,6 +147,9 @@ export function AccountsTable(props: AccountsTableProps) {
           cells = fromHistory.cells;
           recordedAtMs = fromHistory.cells.length > 0 ? fromHistory.observedAtMs : null;
         }
+        const subscription = cancelledSubscription(entry.file, recorded?.routing, now);
+        const ended = subscription?.state === 'ended';
+        if (ended) cells = withoutQuota(cells);
         const placement = routingPlacement(
           recorded?.routing,
           weeklyResetMs(entry.type, cells),
@@ -156,7 +161,9 @@ export function AccountsTable(props: AccountsTableProps) {
           quota,
           cells,
           recordedAtMs,
-          savedResetGrants: recorded?.resetGrants ?? null,
+          // Banked resets go with the subscription.
+          savedResetGrants: ended ? null : (recorded?.resetGrants ?? null),
+          subscription,
           placement,
           plan: planOf(entry, quota, recorded?.plan, t),
         };
@@ -256,6 +263,7 @@ export function AccountsTable(props: AccountsTableProps) {
                   quota={row.quota}
                   name={nameFor(row.entry)}
                   plan={row.plan}
+                  subscription={row.subscription}
                   columns={section.columns}
                   cells={row.cells}
                   recordedAtMs={row.recordedAtMs}

@@ -34,6 +34,7 @@ const STATUS_CLASS: Record<AccountStatus, string> = {
   unavailable: styles.statusFailing,
   error: styles.statusFailing,
   disabled: styles.statusDisabled,
+  ended: styles.statusDisabled,
 };
 
 export function AccountsCard(props: Props) {

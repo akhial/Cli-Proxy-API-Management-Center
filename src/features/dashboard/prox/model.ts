@@ -285,17 +285,15 @@ export function buildAccountRows(
     const provider = credentialProvider(file);
     const signals = signalReadings(provider, file['quota']);
     const recorded = historyFor(history, file, provider);
-    const fiveHour = settle(
-      newest(signals.fiveHour, historyReading(recorded, 'five_hour')),
-      nowMs,
-      null
-    );
-    const weekly = settle(
-      newest(signals.weekly, historyReading(recorded, 'seven_day')),
-      nowMs,
-      WEEK_MS
-    );
     const baseStatus = credentialStatus(file, nowMs);
+    // An ended subscription has no quota, whatever was last read.
+    const ended = baseStatus.status === 'ended';
+    const fiveHour = ended
+      ? null
+      : settle(newest(signals.fiveHour, historyReading(recorded, 'five_hour')), nowMs, null);
+    const weekly = ended
+      ? null
+      : settle(newest(signals.weekly, historyReading(recorded, 'seven_day')), nowMs, WEEK_MS);
     const exhaustedReset =
       baseStatus.status === 'serving'
         ? latestExhaustedResetMs(

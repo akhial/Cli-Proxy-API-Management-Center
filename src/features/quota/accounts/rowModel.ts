@@ -10,6 +10,7 @@
 import type { TFunction } from 'i18next';
 import type { QuotaHistoryAccount, QuotaHistoryRouting } from '@/services/api/quotaHistory';
 import type { AuthFileItem } from '@/types/authFile';
+import { cancelledSubscription } from '@/utils/subscription';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '@/utils/time/durations';
 import { parseTimestampMs } from '@/utils/timestamp';
 import type { QuotaProviderType } from '../providers/types';
@@ -297,13 +298,17 @@ export const weeklyResetMs = (
 };
 
 /** Whether the router can pick a credential right now, and until when it can't. */
-export type CredentialStatus = 'serving' | 'cooling' | 'unavailable' | 'disabled' | 'error';
+export type CredentialStatus =
+  'serving' | 'cooling' | 'unavailable' | 'disabled' | 'ended' | 'error';
 
 export const credentialStatus = (
   file: AuthFileItem,
   nowMs: number
 ): { status: CredentialStatus; until: number | null } => {
   if (file.disabled) return { status: 'disabled', until: null };
+  if (cancelledSubscription(file, null, nowMs)?.state === 'ended') {
+    return { status: 'ended', until: null };
+  }
   const snapshot = file.cooldownSnapshot;
   const active = (snapshot?.records ?? [])
     .map((record) => ({
@@ -469,6 +474,10 @@ export const routingPlacement = (
         deadlineMs: weeklyResetAtMs !== null && weeklyResetAtMs > nowMs ? weeklyResetAtMs : null,
         sessionLimited: hasSessionWindow,
       };
+
+/** An ended subscription has no quota: its windows stay as columns, without a reading. */
+export const withoutQuota = (cells: AccountWindowCell[]): AccountWindowCell[] =>
+  cells.map((cell) => ({ ...cell, remaining: null, resetAtMs: null }));
 
 /** Below this much left, a window reads as low in the accounts list. */
 export const LOW_REMAINING_PERCENT = 20;

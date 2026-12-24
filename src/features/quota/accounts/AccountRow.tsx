@@ -11,6 +11,7 @@ import type { CodexQuotaState } from '@/types';
 import type { AnthropicResetGrantStatus } from '@/services/api/claudeResetGrants';
 import { resolveQuotaErrorMessage, resolveResetMs } from '@/utils/quota';
 import { formatInstantShort, formatRelativeInstant } from '@/utils/quota/relativeTime';
+import type { CancelledSubscription } from '@/utils/subscription';
 import { MINUTE_MS } from '@/utils/time/durations';
 import { bindQuotaClasses } from '../types';
 import { QUOTA_ADAPTERS, type QuotaCardState } from '../providers';
@@ -20,6 +21,7 @@ import { CodexCreditOverageDialog } from '../providers/codex/CodexCreditOverageD
 import { CodexCreditOverageRow } from '../providers/codex/CodexCreditOverageRow';
 import { useCodexCreditOverage } from '../providers/codex/useCodexCreditOverage';
 import bodyStyles from '../components/QuotaBody.module.scss';
+import { formatMonthDay } from '../forecast/format';
 import { ResetsCell, type ResetLine } from './ResetsCell';
 import {
   effectiveCredentialStatus,
@@ -39,6 +41,8 @@ export type AccountRowProps = {
   quota: QuotaCardState | undefined;
   name: string;
   plan: string | null;
+  /** Set while the subscription is cancelled. */
+  subscription: CancelledSubscription | null;
   columns: AccountColumn[];
   /** Live cells when loaded, otherwise the latest recorded ones. */
   cells: AccountWindowCell[];
@@ -64,7 +68,7 @@ export type AccountRowProps = {
 export function AccountRow(props: AccountRowProps) {
   const { entry, quota, name, plan, columns, cells, recordedAtMs, showBank, savedResetGrants } =
     props;
-  const { boosted, color, gridTemplate, now, locale, canRefresh, resetting } = props;
+  const { subscription, boosted, color, gridTemplate, now, locale, canRefresh, resetting } = props;
   const { creditOverageSharedCount = 1, onRefresh, onReset } = props;
   const { t } = useTranslation();
   const adapter = QUOTA_ADAPTERS[entry.type];
@@ -95,7 +99,19 @@ export function AccountRow(props: AccountRowProps) {
   const weeklyReset = weeklyResetMs(entry.type, cells);
   const routing = effectiveCredentialStatus(file, entry.type, cells, now);
   const weight = typeof file.weight === 'number' && file.weight !== 1 ? file.weight : null;
-  const renewsAtMs = codex ? resolveResetMs([codex.subscriptionActiveUntil ?? null]) : null;
+  const renewsAtMs =
+    codex && !subscription ? resolveResetMs([codex.subscriptionActiveUntil ?? null]) : null;
+  const endDate = subscription ? formatMonthDay(subscription.endsAtMs, locale) : '';
+
+  const endNote =
+    subscription?.state === 'ending'
+      ? t('quota_accounts.ends', {
+          date: endDate,
+          relative: formatRelativeInstant(subscription.endsAtMs, now, locale),
+        })
+      : subscription?.state === 'grace'
+        ? t('quota_accounts.grace', { date: endDate })
+        : null;
 
   const errorMessage =
     status === 'error'
@@ -110,43 +126,45 @@ export function AccountRow(props: AccountRowProps) {
 
   // One status line, most important first. Recorded instants never read as future.
   const statusLine =
-    status === 'error' && cells.length > 0
-      ? { tone: 'warning', text: errorMessage }
-      : boosted
-        ? {
-            tone: 'priority',
-            // The backend can rank a credential whose weekly reset this row does not know.
-            text:
-              weeklyReset !== null
-                ? t('quota_accounts.status_priority', {
-                    relative: formatRelativeInstant(weeklyReset, now, locale),
-                  })
-                : t('quota_accounts.status_priority_only'),
-          }
-        : (routing.status === 'cooling' || routing.status === 'unavailable') &&
-            routing.until !== null
+    subscription?.state === 'ended'
+      ? { tone: 'quiet', text: t('quota_accounts.status_ended', { date: endDate }) }
+      : status === 'error' && cells.length > 0
+        ? { tone: 'warning', text: errorMessage }
+        : boosted
           ? {
-              tone: 'warning',
-              text: t('quota_accounts.status_cooling', {
-                relative: formatRelativeInstant(routing.until, now, locale),
-              }),
+              tone: 'priority',
+              // The backend can rank a credential whose weekly reset this row does not know.
+              text:
+                weeklyReset !== null
+                  ? t('quota_accounts.status_priority', {
+                      relative: formatRelativeInstant(weeklyReset, now, locale),
+                    })
+                  : t('quota_accounts.status_priority_only'),
             }
-          : routing.status === 'unavailable'
-            ? { tone: 'warning', text: t('quota_accounts.status_unavailable') }
-            : loading
-              ? { tone: 'quiet', text: t(`${adapter.i18nPrefix}.loading`) }
-              : recordedAtMs !== null
-                ? {
-                    tone: 'quiet',
-                    text: t('quota_accounts.status_recorded', {
-                      relative: formatRelativeInstant(
-                        Math.min(recordedAtMs, now - MINUTE_MS),
-                        now,
-                        locale
-                      ),
-                    }),
-                  }
-                : null;
+          : (routing.status === 'cooling' || routing.status === 'unavailable') &&
+              routing.until !== null
+            ? {
+                tone: 'warning',
+                text: t('quota_accounts.status_cooling', {
+                  relative: formatRelativeInstant(routing.until, now, locale),
+                }),
+              }
+            : routing.status === 'unavailable'
+              ? { tone: 'warning', text: t('quota_accounts.status_unavailable') }
+              : loading
+                ? { tone: 'quiet', text: t(`${adapter.i18nPrefix}.loading`) }
+                : recordedAtMs !== null
+                  ? {
+                      tone: 'quiet',
+                      text: t('quota_accounts.status_recorded', {
+                        relative: formatRelativeInstant(
+                          Math.min(recordedAtMs, now - MINUTE_MS),
+                          now,
+                          locale
+                        ),
+                      }),
+                    }
+                  : null;
 
   const windowSpan = { gridColumn: `span ${Math.max(1, columns.length)}` } as CSSProperties;
   let windowArea;
@@ -242,11 +260,12 @@ export function AccountRow(props: AccountRowProps) {
             </span>
             {plan && <span className={styles.plan}>{plan}</span>}
           </span>
-          {(weight !== null || renewsAtMs !== null) && (
+          {(weight !== null || renewsAtMs !== null || endNote !== null) && (
             <span className={styles.meta}>
               {weight !== null && (
                 <span>{t('quota_accounts.weight', { weight: Number(weight.toFixed(2)) })}</span>
               )}
+              {endNote !== null && <span>{endNote}</span>}
               {renewsAtMs !== null && (
                 <span>
                   {t('quota_accounts.renews', {
